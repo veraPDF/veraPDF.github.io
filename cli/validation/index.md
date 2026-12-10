@@ -197,6 +197,43 @@ HTML report contains reference links to veraPDF validation rule wiki [https://gi
 ### Show validation errors in text report
 Text report contains only failed rule numbers. If the numbers of passed rules are needed, `--verbose` or `-v` should be used.
 
+## <a name="exit-codes"></a>Exit codes
+-------------------------------------
+
+The veraPDF CLI returns one exit code per invocation. The same codes apply to
+PDF/A, PDF/UA, and other validation profiles, whether you validate one file or
+a batch.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | All files were validated and conform to the selected profile or profiles. |
+| `1` | All files were validated, and at least one failed a selected profile. |
+| `2` | The command-line arguments are invalid. |
+| `3` | The Java runtime ran out of heap memory. |
+| `4` | The supplied paths yielded no files to process. In the default single-process mode, this can happen when a directory contains no matching files. |
+| `6` | An I/O error occurred during processing. |
+| `7` | veraPDF could not parse one or more files. |
+| `8` | Encryption prevented veraPDF from processing one or more PDFs. |
+| `9` | veraPDF encountered an internal processing exception. |
+| `10` | An error occurred while writing an XML report. |
+| `11` | veraPDF could not start multiprocessing. |
+| `12` | Processing was interrupted. |
+
+Exit code `5` is unused for historical reasons.
+
+For a batch, consult the validation report for individual file results.
+Commands such as `verapdf --help` can also return `0` without validating a file.
+If your script must confirm that at least one file was validated, check the
+report as well as the exit code.
+
+In a POSIX shell, you can save the default XML report and capture the exit code
+for use later in your script.
+
+```sh
+status=0
+verapdf input.pdf > report.xml || status=$?
+```
+
 ## <a name="batches"></a>Processing multiple PDF files
 ---------------------------------------------------
 
