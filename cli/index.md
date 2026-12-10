@@ -38,6 +38,7 @@ available [on GitHub](https://github.com/veraPDF/veraPDF-corpus).
   - [validating using automated profile selection](validation#auto-profile);
   - [validating against several profiles in one go](validation#multiple-profiles);
   - [defining validation report](validation#defining-validation-report);
+  - [interpreting exit codes](validation#exit-codes);
   - [controlling console logs](validation#logs-customising)
   - [validating multiple files in the folder](validation#batches);
   - [validating PDFs from ZIP archives](validation#zip-archive-validation)
