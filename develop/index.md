@@ -34,11 +34,12 @@ To include veraPDF's greenfield parser and validation model add:
 <dependency>
   <groupId>org.verapdf</groupId>
   <artifactId>validation-model</artifactId>
-  <version>1.30.4</version>
+  <version>${verapdf.version}</version>
 </dependency>
 ```
 
-You can change the version number if you desire.
+Set the `verapdf.version` Maven property in your project's POM to the version
+of the veraPDF artifacts you want to use.
 
 ### javax vs jakarta
 The implementation above depends on javax. If your project uses jakarta, you should use the alternative dependency:
@@ -47,7 +48,7 @@ The implementation above depends on javax. If your project uses jakarta, you sho
 <dependency>
   <groupId>org.verapdf</groupId>
   <artifactId>validation-model-jakarta</artifactId>
-  <version>1.30.4</version>
+  <version>${verapdf.version}</version>
 </dependency>
 ```
 
@@ -95,8 +96,8 @@ VeraGreenfieldFoundryProvider.initialise();
 ```
 
 ### Validating a PDF File
-You only need to initialise once, whichever version you're using, now the code to
-validate a file called `mydoc.pdf` against the PDF/A 1b specification is:
+You only need to initialise once. To validate a file called `mydoc.pdf`
+against the PDF/A-1b specification, use the following code:
 
 ```java
 PDFAFlavour flavour = PDFAFlavour.fromString("1b");
@@ -146,12 +147,10 @@ try (PDFAParser parser = Foundries.defaultInstance()
 ```
 
 `getFlavour()` returns only the first associated flavour, which is not
-necessarily a PDF/A flavour. In veraPDF 1.30.4 it throws
-`IndexOutOfBoundsException` if no flavour is available. The fix for
-[#1661](https://github.com/veraPDF/veraPDF-library/issues/1661) in the
-development branch returns `PDFAFlavour.NO_FLAVOUR` instead.
-Prefer `getFlavours()` for compatibility and multiple-flavour validation.
-`NO_FLAVOUR` is a sentinel for flavour selection, not a validation profile.
+necessarily a PDF/A flavour. If no flavour is available, it returns
+`PDFAFlavour.NO_FLAVOUR`. Prefer `getFlavours()` when a document may have
+multiple conformance claims. `NO_FLAVOUR` is a sentinel for flavour
+selection, not a validation profile.
 
 ### Specifying a fallback flavour
 
