@@ -75,6 +75,11 @@ To use the library to validate a PDF file you can do the following:
 The veraPDF library needs to be initialised before first use.
 
 ```java
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.LinkedList;
+import java.util.List;
+
 import org.verapdf.core.EncryptedPdfException;
 import org.verapdf.core.ModelParsingException;
 import org.verapdf.core.ValidationException;
@@ -84,6 +89,7 @@ import org.verapdf.pdfa.PDFAParser;
 import org.verapdf.pdfa.results.ValidationResult;
 import org.verapdf.pdfa.PDFAValidator;
 import org.verapdf.pdfa.flavours.PDFAFlavour;
+import org.verapdf.pdfa.flavours.PDFFlavours;
 
 VeraGreenfieldFoundryProvider.initialise();
 ```
@@ -107,46 +113,102 @@ try (PDFAParser parser = Foundries.defaultInstance().createParser(new FileInputS
 }
 ```
 
-If you're not sure what specification to use you can let the software decide:
+### Automatic flavour detection
+
+If the validation flavour is not known in advance, veraPDF can detect supported
+conformance declarations from the document's XMP metadata. A document may claim
+conformance to multiple standards (PDF/A, PDF/UA and WTPDF) simultaneously.
+Detecting a claim does not establish that the document conforms to that standard.
+
+Use `parser.getFlavours()` to obtain all flavours associated with the parser.
+With automatic detection and no fallback flavour, the list may be empty if no
+supported conformance claims can be detected, for example when XMP metadata is
+missing or cannot be parsed. Check the list before creating a validator.
 
 ```java
-try (PDFAParser parser = Foundries.defaultInstance().createParser(new FileInputStream("mydoc.pdf"))) {
-    PDFAValidator validator = Foundries.defaultInstance().createValidator(parser.getFlavour(), false);
-    ValidationResult result = validator.validate(parser);
-    if (result.isCompliant()) {
-      // File is a valid PDF/A 1b
+try (PDFAParser parser = Foundries.defaultInstance()
+        .createParser(new FileInputStream("mydoc.pdf"))) {
+    List<PDFAFlavour> flavours = parser.getFlavours();
+    if (flavours.isEmpty()) {
+        // No supported conformance claims could be detected.
+        // Select an explicit flavour or skip validation.
     } else {
-      // it isn't
+        PDFAValidator validator = Foundries.defaultInstance().createValidator(flavours);
+        List<ValidationResult> results = validator.validateAll(parser);
+        for (ValidationResult result : results) {
+            System.out.println(result.getPDFAFlavour() + ": "
+                    + (result.isCompliant() ? "PASS" : "FAIL"));
+        }
     }
 } catch (IOException | ValidationException | ModelParsingException | EncryptedPdfException exception) {
-	// Exception during validation
+    // Exception during validation
 }
 ```
 
-Another example shows how to get the list of all conformance declarations (PDF/A, PDF/UA, WTPDF) from a given PDF and validate PDF against some of them:
+`getFlavour()` returns only the first associated flavour, which is not
+necessarily a PDF/A flavour. In veraPDF 1.30.4 it throws
+`IndexOutOfBoundsException` if no flavour is available. The fix for
+[#1661](https://github.com/veraPDF/veraPDF-library/issues/1661) in the
+development branch returns `PDFAFlavour.NO_FLAVOUR` instead.
+Prefer `getFlavours()` for compatibility and multiple-flavour validation.
+`NO_FLAVOUR` is a sentinel for flavour selection, not a validation profile.
+
+### Specifying a fallback flavour
+
+To perform automatic detection with an explicit fallback, pass
+`PDFAFlavour.NO_FLAVOUR` as the requested flavour and a concrete default
+flavour as the third argument. For example, to validate against PDF/A-1b
+when no supported conformance claim can be detected:
+
 ```java
-VeraGreenfieldFoundryProvider.initialise();
-try (PDFAParser parser = Foundries.defaultInstance().createParser(new FileInputStream("mydoc.pdf"))) {
-	List<PDFAFlavour> detectedFlavours = parser.getFlavours();
-	List<PDFAFlavour> flavours = new LinkedList<>();
-	for (PDFAFlavour flavour : detectedFlavours) {
-		// iterate through all detected flavours and pick up PDF/A and PDF/UA ones for validation
-		if (PDFFlavours.isFlavourFamily(flavour, PDFAFlavour.SpecificationFamily.PDF_A) || 
-				PDFFlavours.isFlavourFamily(flavour, PDFAFlavour.SpecificationFamily.PDF_UA)) {
-			flavours.add(flavour);
-		}
-	}
-	PDFAValidator validator = Foundries.defaultInstance().createValidator(flavours);
-	List<ValidationResult> results = validator.validateAll(parser);
-	for (ValidationResult result : results) {
-		if (result.isCompliant()) {
-			// File complies to flavour
-		} else {
-			// File doesn't comply to flavour
-		}
-	}
+try (PDFAParser parser = Foundries.defaultInstance()
+        .createParser(new FileInputStream("mydoc.pdf"),
+                PDFAFlavour.NO_FLAVOUR, PDFAFlavour.PDFA_1_B)) {
+    PDFAValidator validator = Foundries.defaultInstance()
+            .createValidator(parser.getFlavours());
+    List<ValidationResult> results = validator.validateAll(parser);
+    // Process validation results.
 } catch (IOException | ValidationException | ModelParsingException | EncryptedPdfException exception) {
-	// Exception during validation
+    // Exception during validation
+}
+```
+
+The fallback is used only when no supported flavour is detected. It is not
+used when a particular specification family (such as PDF/A) is absent but
+another supported flavour (such as PDF/UA) is detected. In general,
+`getFlavours()` returns the flavours currently associated with the parser,
+which may be explicitly selected, automatically detected or supplied as a
+fallback; they need not all be declarations found in the document.
+
+### Selecting specification families
+
+To validate only against selected specification families, filter the detected
+flavours before creating the validator. The following example selects PDF/A
+and PDF/UA, excluding WTPDF:
+
+```java
+try (PDFAParser parser = Foundries.defaultInstance()
+        .createParser(new FileInputStream("mydoc.pdf"))) {
+    List<PDFAFlavour> detectedFlavours = parser.getFlavours();
+    List<PDFAFlavour> flavours = new LinkedList<>();
+    for (PDFAFlavour flavour : detectedFlavours) {
+        if (PDFFlavours.isFlavourFamily(flavour, PDFAFlavour.SpecificationFamily.PDF_A) ||
+                PDFFlavours.isFlavourFamily(flavour, PDFAFlavour.SpecificationFamily.PDF_UA)) {
+            flavours.add(flavour);
+        }
+    }
+    if (flavours.isEmpty()) {
+        // No detected flavour belongs to the selected families.
+    } else {
+        PDFAValidator validator = Foundries.defaultInstance().createValidator(flavours);
+        List<ValidationResult> results = validator.validateAll(parser);
+        for (ValidationResult result : results) {
+            System.out.println(result.getPDFAFlavour() + ": "
+                    + (result.isCompliant() ? "PASS" : "FAIL"));
+        }
+    }
+} catch (IOException | ValidationException | ModelParsingException | EncryptedPdfException exception) {
+    // Exception during validation
 }
 ```
 
