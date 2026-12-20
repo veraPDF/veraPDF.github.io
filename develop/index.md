@@ -146,12 +146,6 @@ try (PDFAParser parser = Foundries.defaultInstance()
 }
 ```
 
-`getFlavour()` returns only the first associated flavour, which is not
-necessarily a PDF/A flavour. If no flavour is available, it returns
-`PDFAFlavour.NO_FLAVOUR`. Prefer `getFlavours()` when a document may have
-multiple conformance claims. `NO_FLAVOUR` is a sentinel for flavour
-selection, not a validation profile.
-
 ### Specifying a fallback flavour
 
 To perform automatic detection with an explicit fallback, pass
