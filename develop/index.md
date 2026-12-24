@@ -125,6 +125,8 @@ Use `parser.getFlavours()` to obtain all flavours associated with the parser.
 With automatic detection and no fallback flavour, the list may be empty if no
 supported conformance claims can be detected, for example when XMP metadata is
 missing or cannot be parsed. Check the list before creating a validator.
+When detected flavours use different PDF specifications, follow the
+[guidance on incompatible flavours](#validating-incompatible-flavours) below.
 
 ```java
 try (PDFAParser parser = Foundries.defaultInstance()
@@ -204,6 +206,106 @@ try (PDFAParser parser = Foundries.defaultInstance()
     // Exception during validation
 }
 ```
+
+### Validating incompatible flavours
+
+A document may declare conformance to standards based on different PDF specifications.
+veraPDF can validate several flavours together only when they share the same
+underlying PDF specification:
+
+| Underlying PDF specification | Compatible flavours |
+|---|---|
+| PDF 1.4 | PDF/A-1 |
+| PDF 1.7 | PDF/A-2, PDF/A-3, PDF/UA-1 |
+| PDF 2.0 | PDF/A-4, PDF/UA-2, WTPDF |
+
+This grouping describes compatibility within a validation run; it does not
+establish that a document conforms to the selected standards.
+
+When `createValidator(flavours)` receives incompatible flavours, it retains
+the flavours compatible with the **first flavour** and logs a warning for each
+skipped flavour. Consequently, `validateAll()` does not necessarily return a
+result for every flavour supplied. This restriction also applies to the automatic
+detection, fallback and family-selection examples above.
+
+To validate every detected claim, partition the flavours by their underlying PDF
+specification and validate each group separately. The following example uses a
+fresh parser for each group:
+
+```java
+import java.io.FileInputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.verapdf.gf.foundry.VeraGreenfieldFoundryProvider;
+import org.verapdf.pdfa.Foundries;
+import org.verapdf.pdfa.PDFAParser;
+import org.verapdf.pdfa.PDFAValidator;
+import org.verapdf.pdfa.flavours.PDFAFlavour;
+import org.verapdf.pdfa.results.ValidationResult;
+
+public class ValidateDetectedFlavours {
+
+    public static void main(String[] args) throws Exception {
+        String filename = "mydoc.pdf";
+        VeraGreenfieldFoundryProvider.initialise();
+
+        List<PDFAFlavour> detectedFlavours;
+        try (FileInputStream input = new FileInputStream(filename);
+             PDFAParser parser =
+                     Foundries.defaultInstance().createParser(input)) {
+            detectedFlavours = new ArrayList<>(parser.getFlavours());
+        }
+
+        if (detectedFlavours.isEmpty()) {
+            System.out.println(
+                    "No supported conformance claims were detected.");
+            return;
+        }
+
+        Map<PDFAFlavour.PDFSpecification, List<PDFAFlavour>> groups =
+                new LinkedHashMap<>();
+
+        for (PDFAFlavour flavour : detectedFlavours) {
+            PDFAFlavour.PDFSpecification specification =
+                    flavour.getPart().getPdfSpecification();
+
+            groups.computeIfAbsent(
+                    specification, key -> new ArrayList<>()).add(flavour);
+        }
+
+        for (List<PDFAFlavour> flavours : groups.values()) {
+            // Each group contains only mutually compatible flavours.
+            try (FileInputStream input = new FileInputStream(filename);
+                 PDFAParser parser = Foundries.defaultInstance()
+                         .createParser(input, flavours.get(0));
+                 PDFAValidator validator = Foundries.defaultInstance()
+                         .createValidator(flavours)) {
+
+                for (ValidationResult result : validator.validateAll(parser)) {
+                    System.out.println(
+                            result.getPDFAFlavour() + ": "
+                            + (result.isCompliant() ? "PASS" : "FAIL"));
+                }
+            }
+        }
+    }
+}
+```
+
+The initial parser detects the conformance claims. Each subsequent parser is
+initialized with an explicit flavour from its group, and `validateAll()` sets
+the parser's associated flavours to those retained by the validator.
+
+Copying the detected list before validation preserves the original claims.
+Reopening the document for each group also avoids reusing parser state across
+incompatible PDF specifications.
+
+The example propagates processing exceptions to the caller. A parsing or
+validation exception means that processing did not complete; it should be
+handled separately from a completed validation result reporting nonconformance.
 
 The veraPDF Processor
 ---------------------
